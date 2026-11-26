@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import Link from 'next/link';
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
 // Lista vazia = cada página é gerada na 1ª visita e fica em cache (ISR),
 // em vez de consultar o Supabase a cada acesso.

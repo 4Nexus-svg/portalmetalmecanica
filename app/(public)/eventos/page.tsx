@@ -4,10 +4,11 @@ import { Calendar } from "lucide-react";
 import { CHIPS_FILTRO } from "@/lib/eventos-filtros";
 import { EventCard } from "@/components/eventos/EventCard";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
 
-export const revalidate = 60;
+export const revalidate = 1800;
 
 export const metadata = {
   title: "Eventos | Portal Metalmecânica",
@@ -19,12 +20,13 @@ export default async function EventosPage() {
 
   const hoje = new Date().toISOString().split("T")[0];
 
-  const { data: eventos } = await supabase
+  const { data: eventos, error: erroEventos } = await supabase
     .from("events")
     .select("*")
     .gte("date_start", hoje)
     .order("date_start", { ascending: true })
     .limit(48) as { data: Event[] | null; error: unknown };
+  if (erroEventos) falhaSupabase(erroEventos, "eventos/page.tsx eventos");
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-10">

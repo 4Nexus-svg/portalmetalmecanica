@@ -1,6 +1,7 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import { BannerRotativo } from "./BannerRotativo";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type AdRow = Database["public"]["Tables"]["ads"]["Row"];
 type Position = "top" | "top_mobile" | "sidebar" | "between" | "footer";
@@ -17,7 +18,7 @@ export async function BannerSlot({ position, fallbackPosition, className }: Prop
   const hoje = new Date().toISOString().split("T")[0];
 
   async function buscar(pos: Position) {
-    const { data } = await supabase
+    const { data, error: erroData } = await supabase
       .from("ads")
       .select("id, image_url, link, name, ordem, duracao")
       .eq("position", pos)
@@ -25,6 +26,7 @@ export async function BannerSlot({ position, fallbackPosition, className }: Prop
       .or(`end_date.is.null,end_date.gte.${hoje}`)
       .order("ordem", { ascending: true })
       .limit(10) as unknown as { data: Pick<AdRow, "id" | "image_url" | "link" | "name" | "ordem" | "duracao">[] | null; error: unknown };
+    if (erroData) falhaSupabase(erroData, "components/ui/BannerSlot.tsx data");
     return data;
   }
 

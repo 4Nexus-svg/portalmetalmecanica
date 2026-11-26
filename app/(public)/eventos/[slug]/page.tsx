@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, MapPin, Building2 } from "lucide-react";
 import { EVENTOS_FILTROS, CHIPS_FILTRO, TIPO_LABELS, TIPO_CORES, type TipoEvento } from "@/lib/eventos-filtros";
 import { EventCard } from "@/components/eventos/EventCard";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
 
@@ -14,7 +15,7 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 // Lista vazia = cada página é gerada na 1ª visita e fica em cache (ISR),
 // em vez de consultar o Supabase a cada acesso.
@@ -28,7 +29,8 @@ export async function generateMetadata({ params }: Props) {
   if (filtro) return { title: `${filtro.label} | Portal Metalmecânica`, description: filtro.descricao };
 
   const supabase = createPublicClient();
-  const { data } = await supabase.from("events").select("title, description").eq("slug", slug).maybeSingle() as { data: { title: string; description: string | null } | null; error: unknown };
+  const { data, error: erroData } = await supabase.from("events").select("title, description").eq("slug", slug).maybeSingle() as { data: { title: string; description: string | null } | null; error: unknown };
+  if (erroData) falhaSupabase(erroData, "eventos/[slug]/page.tsx data");
   if (!data) return {};
   return { title: `${data.title} | Portal Metalmecânica`, description: data.description ?? undefined };
 }
@@ -44,7 +46,8 @@ async function FiltroPage({ slug }: { slug: string }) {
   if (filtro.tipo)  query = query.eq("type", filtro.tipo);
   if (filtro.state) query = query.eq("state", filtro.state);
 
-  const { data: eventos } = await query as { data: Event[] | null; error: unknown };
+  const { data: eventos, error: erroEventos } = await query as { data: Event[] | null; error: unknown };
+  if (erroEventos) falhaSupabase(erroEventos, "eventos/[slug]/page.tsx eventos");
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-10">
@@ -185,11 +188,12 @@ export default async function EventoSlugPage({ params }: Props) {
 
   // 2. Busca evento individual
   const supabase = createPublicClient();
-  const { data: evento } = await supabase
+  const { data: evento, error: erroEvento } = await supabase
     .from("events")
     .select("*")
     .eq("slug", slug)
     .maybeSingle() as { data: Event | null; error: unknown };
+  if (erroEvento) falhaSupabase(erroEvento, "eventos/[slug]/page.tsx evento");
 
   if (!evento) notFound();
 

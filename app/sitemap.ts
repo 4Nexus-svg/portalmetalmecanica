@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { createPublicClient } from "@/lib/supabase/public";
 import { NOTICIAS_FILTROS } from "@/lib/noticias-filtros";
 import { absoluteUrl } from "@/lib/seo";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 export const revalidate = 3600;
 
@@ -12,7 +13,11 @@ const PAGINA = 1000;
 
 type Linha = { slug: string; data: string | null };
 
-/** Lê uma tabela em páginas. Se o Supabase falhar, devolve o que já tinha — nunca quebra o XML. */
+/**
+ * Lê uma tabela em páginas. Se o Supabase falhar, lança o erro: o sitemap é ISR,
+ * então o Next continua servindo a última versão completa em vez de gravar uma
+ * parcial/vazia (que faria o Google ver o site "sem páginas").
+ */
 async function buscarSlugs(
   tabela: "posts" | "articles" | "columnists" | "events",
   colunaData: string | null,
@@ -21,20 +26,17 @@ async function buscarSlugs(
 ): Promise<Linha[]> {
   const supabase = createPublicClient();
   const out: Linha[] = [];
-  try {
-    for (let from = 0; from < max; from += PAGINA) {
-      const colunas = colunaData ? `slug, ${colunaData}` : "slug";
-      let q = supabase.from(tabela).select(colunas);
-      q = filtros(q).order("id", { ascending: false }).range(from, from + PAGINA - 1);
-      const { data, error } = await q;
-      if (error || !data) break;
-      for (const r of data as unknown as Record<string, string | null>[]) {
-        if (r.slug) out.push({ slug: r.slug, data: colunaData ? r[colunaData] ?? null : null });
-      }
-      if (data.length < PAGINA) break;
+  for (let from = 0; from < max; from += PAGINA) {
+    const colunas = colunaData ? `slug, ${colunaData}` : "slug";
+    let q = supabase.from(tabela).select(colunas);
+    q = filtros(q).order("id", { ascending: false }).range(from, from + PAGINA - 1);
+    const { data, error } = await q;
+    if (error) falhaSupabase(error, `sitemap ${tabela}`);
+    if (!data) break;
+    for (const r of data as unknown as Record<string, string | null>[]) {
+      if (r.slug) out.push({ slug: r.slug, data: colunaData ? r[colunaData] ?? null : null });
     }
-  } catch {
-    // mantém o parcial
+    if (data.length < PAGINA) break;
   }
   return out;
 }

@@ -1,15 +1,17 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import GuiaPublicoClient from "./GuiaPublicoClient";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Empresa = Database["public"]["Tables"]["companies"]["Row"];
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export default async function GuiaPublicoPage() {
   const supabase = createPublicClient();
-  const { data: empresas } = await supabase
+  const { data: empresas, error: erroEmpresas } = await supabase
     .from("companies").select("*").eq("ativo", true).order("name", { ascending: true }) as { data: Empresa[] | null; error: unknown };
+  if (erroEmpresas) falhaSupabase(erroEmpresas, "guia/page.tsx empresas");
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-10">

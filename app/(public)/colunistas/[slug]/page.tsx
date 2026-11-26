@@ -2,13 +2,14 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Colunista = Database["public"]["Tables"]["columnists"]["Row"];
 type Artigo = Database["public"]["Tables"]["articles"]["Row"];
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 // Lista vazia = cada página é gerada na 1ª visita e fica em cache (ISR),
 // em vez de consultar o Supabase a cada acesso.
@@ -20,14 +21,16 @@ export default async function ColunistaPerfilPage({ params }: Props) {
   const { slug } = await params;
   const supabase = createPublicClient();
 
-  const { data: colunista } = await supabase
+  const { data: colunista, error: erroColunista } = await supabase
     .from("columnists").select("*").eq("slug", slug).maybeSingle() as { data: Colunista | null; error: unknown };
+  if (erroColunista) falhaSupabase(erroColunista, "colunistas/[slug]/page.tsx colunista");
 
   if (!colunista) notFound();
 
-  const { data: artigos } = await supabase
+  const { data: artigos, error: erroArtigos } = await supabase
     .from("articles").select("*").eq("columnist_id", colunista.id).not("published_at", "is", null)
     .order("published_at", { ascending: false }) as { data: Artigo[] | null; error: unknown };
+  if (erroArtigos) falhaSupabase(erroArtigos, "colunistas/[slug]/page.tsx artigos");
 
   return (
     <main className="max-w-4xl mx-auto px-4 py-10">

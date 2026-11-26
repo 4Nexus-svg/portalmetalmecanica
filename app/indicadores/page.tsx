@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getIndicadoresComDados } from '@/lib/indicadores/queries';
 import { IndicadorCard } from '@/components/indicadores/IndicadorCard';
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
 export const metadata: Metadata = {
   title: 'Indicadores Econômicos',
