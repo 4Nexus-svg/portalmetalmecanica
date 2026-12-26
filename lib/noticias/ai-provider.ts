@@ -10,10 +10,15 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 // Modelo gratuito é frágil por natureza (some sem aviso, foi o que houve
 // aqui). Se voltar a dar 404, conferir os :free em /api/v1/models da
 // OpenRouter e a lista da Groq, ou definir GROQ_MODEL/OPENROUTER_MODEL nas
-// env vars da Vercel — que vencem estes defaults sem precisar de deploy.
+// env vars do app no Coolify — que vencem estes defaults sem mudar código.
+// OPENROUTER_MODEL aceita uma lista separada por vírgula: a OpenRouter tenta
+// cada modelo em ordem (parâmetro `models`), o que contorna o 429 frequente
+// dos :free. Em 2026-12-26 o z-ai/glm-5.2:free foi extinto (404).
 const GEMINI_MODEL     = process.env.GEMINI_MODEL     ?? 'gemini-2.5-flash-lite';
 const GROQ_MODEL       = process.env.GROQ_MODEL       ?? 'openai/gpt-oss-20b';
-const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL ?? 'z-ai/glm-5.2:free';
+const OPENROUTER_MODELS = (process.env.OPENROUTER_MODEL ??
+  'z-ai/glm-5.3:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free')
+  .split(',').map((m) => m.trim()).filter(Boolean);
 
 function mensagemDoErro(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -59,7 +64,7 @@ async function callGemini(prompt: string): Promise<string> {
 async function callOpenAICompat(
   url: string,
   key: string,
-  model: string,
+  model: string | string[],
   prompt: string,
   nome: string
 ): Promise<string> {
@@ -70,7 +75,8 @@ async function callOpenAICompat(
       'Authorization': `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model,
+      // lista -> `models` (fallback nativo da OpenRouter); string -> `model`
+      ...(Array.isArray(model) ? { models: model } : { model }),
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.7,
       max_tokens: 2048,
@@ -99,7 +105,7 @@ async function callGroq(prompt: string): Promise<string> {
 async function callOpenRouter(prompt: string): Promise<string> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error('OPENROUTER_API_KEY não configurada');
-  return callOpenAICompat('https://openrouter.ai/api/v1/chat/completions', key, OPENROUTER_MODEL, prompt, 'OpenRouter');
+  return callOpenAICompat('https://openrouter.ai/api/v1/chat/completions', key, OPENROUTER_MODELS, prompt, 'OpenRouter');
 }
 
 export async function generateText(prompt: string): Promise<string> {
