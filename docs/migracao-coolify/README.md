@@ -193,15 +193,19 @@ no Coolify é o mesmo dos dois agendadores (ver memória "CRON_SECRET em 3 lugar
 Opcional no futuro: trocar o cron-job.org pelas *Scheduled Tasks* do Coolify.
 
 ### 8. Backups (obrigatório antes da virada)
-```bash
-scp deploy/backup-supabase.sh root@77.216.162.208:/opt/portal/
-ssh root@77.216.162.208 'chmod +x /opt/portal/backup-supabase.sh && /opt/portal/backup-supabase.sh'
-# crontab -e no VPS:
-15 3 * * * /opt/portal/backup-supabase.sh >> /var/log/portal-backup.log 2>&1
-```
-Envie `/var/backups/portal` para fora do VPS (rclone → Backblaze B2, R2 ou
-Google Drive). Sem cópia externa, perder o VPS significa perder o portal.
-Teste uma restauração ao menos uma vez.
+**Instalado em 2026-12-25:** `/opt/portal/backup-supabase.sh`, agendado em
+`/etc/cron.d/portal-backup` (todo dia às 03:15) com
+`SERVICE_UUID=znxodxss0cro803vaxs2q2di`. Grava em `/var/backups/portal`
+(chmod 700, 14 dias de retenção, cerca de 200 MB por dia). O primeiro backup
+manual funcionou.
+
+> O `SERVICE_UUID` é obrigatório: o VPS tem outro Supabase (gostartech), e um
+> filtro genérico por nome de container poderia copiar o banco errado.
+
+**Pendente:** mandar `/var/backups/portal` para fora do VPS, **criptografado**
+(rclone crypt para Backblaze B2, Cloudflare R2 ou Google Drive). Sem cópia
+externa, perder o VPS significa perder o portal. Teste uma restauração ao
+menos uma vez.
 
 ### 9. Virada (janela curta, ~15 min)
 1. Congele a escrita de novo e rode **4.2 → 4.5 outra vez** (dados frescos; o script de Storage pula o que já existe).
