@@ -23,7 +23,7 @@ pg_dump "$CLOUD_DB_URL" --data-only --no-owner --no-privileges \
   -t auth.users -t auth.identities -f "$OUT/auth-data.sql"
 
 echo "==> objetos fora do public: triggers em auth.users, buckets e policies do Storage"
-psql "$CLOUD_DB_URL" -v ON_ERROR_STOP=1 -At > "$OUT/extras.sql" <<'SQL'
+psql "$CLOUD_DB_URL" -v ON_ERROR_STOP=1 -At -q > "$OUT/extras.sql" <<'SQL'
 -- search_path vazio: as definições saem com schema explícito (public.user_role()...)
 SET search_path = pg_catalog;
 -- triggers criados pelo portal em auth.users
