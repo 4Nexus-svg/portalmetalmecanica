@@ -76,6 +76,17 @@ async function validarPosseArtigo(columnistId: number) {
   if (meu !== columnistId) throw new Error("Não autorizado a este artigo");
 }
 
+// Slug gravado antes da mudança: se o artigo for renomeado ou excluído, a
+// página do slug antigo também precisa sair do cache.
+async function slugDoArtigo(supabase: Awaited<ReturnType<typeof createServiceClient>>, id: number) {
+  const { data, error } = (await supabase.from("articles").select("slug").eq("id", id).maybeSingle()) as {
+    data: { slug: string } | null;
+    error: { message: string } | null;
+  };
+  if (error) throw new Error(error.message);
+  return data?.slug ?? null;
+}
+
 export async function criarArtigo(input: ArtigoInput) {
   await validarPosseArtigo(input.columnist_id);
   const supabase = await createServiceClient();
@@ -94,6 +105,7 @@ export async function criarArtigo(input: ArtigoInput) {
 export async function atualizarArtigo(id: number, input: ArtigoInput) {
   await validarPosseArtigo(input.columnist_id);
   const supabase = await createServiceClient();
+  const anterior = await slugDoArtigo(supabase, id);
   const { error } = await (supabase.from("articles") as any).update({
     title: input.title, slug: input.slug, excerpt: input.excerpt, content: input.content,
     cover_url: input.cover_url, columnist_id: input.columnist_id,
@@ -103,12 +115,16 @@ export async function atualizarArtigo(id: number, input: ArtigoInput) {
   revalidatePath("/painel/colunistas");
   revalidatePath("/colunistas", "layout");
   revalidatePath("/artigos/" + input.slug);
+  if (anterior && anterior !== input.slug) revalidatePath("/artigos/" + anterior);
 }
 
 export async function excluirArtigo(id: number, columnistId: number) {
   await validarPosseArtigo(columnistId);
   const supabase = await createServiceClient();
+  const anterior = await slugDoArtigo(supabase, id);
   const { error } = await supabase.from("articles").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/painel/colunistas");
+  revalidatePath("/colunistas", "layout");
+  if (anterior) revalidatePath("/artigos/" + anterior);
 }

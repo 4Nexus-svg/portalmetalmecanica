@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { payment } from "@/lib/mercadopago";
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -24,6 +25,9 @@ export async function POST(req: NextRequest) {
     expires_at: expiresAt.toISOString(),
     payment_intent_id: String(paymentId),
   }).eq("id", Number(classifiedId));
+
+  // anúncio pago entra no ar já, sem esperar o cache da vitrine vencer
+  revalidatePath("/classificados", "layout");
 
   return NextResponse.json({ received: true });
 }

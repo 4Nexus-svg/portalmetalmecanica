@@ -4,6 +4,13 @@ import { revalidatePath } from "next/cache";
 import { createServiceClient } from "@/lib/supabase/server";
 import { exigirSecao } from "@/lib/painel/auth";
 
+// As páginas públicas ficam em cache (ISR). Sem isto, um anúncio rejeitado,
+// expirado ou excluído continuava visível até o cache vencer (até 1 h).
+function revalidarClassificados() {
+  revalidatePath("/painel/classificados");
+  revalidatePath("/classificados", "layout"); // lista + /classificados/[id]
+}
+
 export interface ClassificadoInput {
   title: string;
   description: string | null;
@@ -22,7 +29,7 @@ export async function criarClassificado(input: ClassificadoInput) {
   const supabase = await createServiceClient();
   const { error } = await (supabase.from("classifieds") as any).insert({ ...input, user_id: userId });
   if (error) throw new Error(error.message);
-  revalidatePath("/painel/classificados");
+  revalidarClassificados();
 }
 
 export async function atualizarClassificado(id: number, input: ClassificadoInput) {
@@ -30,7 +37,7 @@ export async function atualizarClassificado(id: number, input: ClassificadoInput
   const supabase = await createServiceClient();
   const { error } = await (supabase.from("classifieds") as any).update(input).eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/painel/classificados");
+  revalidarClassificados();
 }
 
 export async function moderarClassificado(id: number, novoStatus: "active" | "rejected") {
@@ -38,7 +45,7 @@ export async function moderarClassificado(id: number, novoStatus: "active" | "re
   const supabase = await createServiceClient();
   const { error } = await (supabase.from("classifieds") as any).update({ status: novoStatus }).eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/painel/classificados");
+  revalidarClassificados();
 }
 
 export async function excluirClassificado(id: number) {
@@ -46,5 +53,5 @@ export async function excluirClassificado(id: number) {
   const supabase = await createServiceClient();
   const { error } = await supabase.from("classifieds").delete().eq("id", id);
   if (error) throw new Error(error.message);
-  revalidatePath("/painel/classificados");
+  revalidarClassificados();
 }
