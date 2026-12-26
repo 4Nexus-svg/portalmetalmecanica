@@ -20,14 +20,18 @@ export async function POST(req: NextRequest) {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 30);
 
-  await (supabase.from("classifieds") as any).update({
+  // Só ativa anúncio que está aguardando pagamento: reenviar o mesmo evento
+  // (replay) não pode reativar anúncio rejeitado/expirado nem renovar o prazo.
+  // TODO ao ativar o Mercado Pago: validar o header x-signature (HMAC com o
+  // segredo do webhook) antes de processar.
+  const { data: ativados } = await (supabase.from("classifieds") as any).update({
     status: "active",
     expires_at: expiresAt.toISOString(),
     payment_intent_id: String(paymentId),
-  }).eq("id", Number(classifiedId));
+  }).eq("id", Number(classifiedId)).eq("status", "pending").select("id");
 
   // anúncio pago entra no ar já, sem esperar o cache da vitrine vencer
-  revalidatePath("/classificados", "layout");
+  if (ativados?.length) revalidatePath("/classificados", "layout");
 
   return NextResponse.json({ received: true });
 }

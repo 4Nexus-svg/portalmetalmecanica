@@ -76,15 +76,19 @@ async function validarPosseArtigo(columnistId: number) {
   if (meu !== columnistId) throw new Error("Não autorizado a este artigo");
 }
 
-// Slug gravado antes da mudança: se o artigo for renomeado ou excluído, a
-// página do slug antigo também precisa sair do cache.
-async function slugDoArtigo(supabase: Awaited<ReturnType<typeof createServiceClient>>, id: number) {
-  const { data, error } = (await supabase.from("articles").select("slug").eq("id", id).maybeSingle()) as {
-    data: { slug: string } | null;
+// Artigo como está GRAVADO no banco. A posse tem que ser conferida contra o
+// columnist_id gravado, nunca só contra o enviado pelo navegador: senão um
+// colunista edita/exclui artigo alheio mandando o próprio id junto com o id
+// do artigo de outro. O slug antigo também serve para limpar o cache.
+async function artigoGravado(supabase: Awaited<ReturnType<typeof createServiceClient>>, id: number) {
+  const { data, error } = (await supabase
+    .from("articles").select("slug, columnist_id").eq("id", id).maybeSingle()) as {
+    data: { slug: string; columnist_id: number } | null;
     error: { message: string } | null;
   };
   if (error) throw new Error(error.message);
-  return data?.slug ?? null;
+  if (!data) throw new Error("Artigo não encontrado");
+  return data;
 }
 
 export async function criarArtigo(input: ArtigoInput) {
@@ -103,28 +107,34 @@ export async function criarArtigo(input: ArtigoInput) {
 }
 
 export async function atualizarArtigo(id: number, input: ArtigoInput) {
-  await validarPosseArtigo(input.columnist_id);
+  await validarPosseArtigo(input.columnist_id); // pode atribuir a este colunista?
   const supabase = await createServiceClient();
-  const anterior = await slugDoArtigo(supabase, id);
-  const { error } = await (supabase.from("articles") as any).update({
+  const atual = await artigoGravado(supabase, id);
+  await validarPosseArtigo(atual.columnist_id); // e é dono do artigo como está hoje?
+  const { data, error } = await (supabase.from("articles") as any).update({
     title: input.title, slug: input.slug, excerpt: input.excerpt, content: input.content,
     cover_url: input.cover_url, columnist_id: input.columnist_id,
     published_at: input.publicar ? new Date().toISOString() : null,
-  }).eq("id", id);
+  }).eq("id", id).eq("columnist_id", atual.columnist_id).select("id");
   if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("Artigo alterado por outra pessoa; recarregue a página");
   revalidatePath("/painel/colunistas");
   revalidatePath("/colunistas", "layout");
   revalidatePath("/artigos/" + input.slug);
-  if (anterior && anterior !== input.slug) revalidatePath("/artigos/" + anterior);
+  if (atual.slug !== input.slug) revalidatePath("/artigos/" + atual.slug);
 }
 
-export async function excluirArtigo(id: number, columnistId: number) {
-  await validarPosseArtigo(columnistId);
+// columnistId do navegador é ignorado: vale o gravado (mantido na assinatura
+// só para não quebrar quem chama).
+export async function excluirArtigo(id: number, _columnistId?: number) {
+  await exigirSecao("colunistas"); // autentica antes de qualquer leitura
   const supabase = await createServiceClient();
-  const anterior = await slugDoArtigo(supabase, id);
-  const { error } = await supabase.from("articles").delete().eq("id", id);
+  const atual = await artigoGravado(supabase, id);
+  await validarPosseArtigo(atual.columnist_id);
+  const { error } = await supabase.from("articles").delete()
+    .eq("id", id).eq("columnist_id", atual.columnist_id);
   if (error) throw new Error(error.message);
   revalidatePath("/painel/colunistas");
   revalidatePath("/colunistas", "layout");
-  if (anterior) revalidatePath("/artigos/" + anterior);
+  revalidatePath("/artigos/" + atual.slug);
 }
