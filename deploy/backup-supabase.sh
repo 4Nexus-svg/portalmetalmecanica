@@ -20,13 +20,14 @@ docker exec "$DB_CONTAINER" pg_dump -U supabase_admin -Fc postgres > "$DEST/db-$
 
 # Arquivos: o template do Coolify pode guardar o Storage em disco (supabase-storage)
 # ou num MinIO (supabase-minio). Copia todos os volumes/binds desses containers.
+# Mesma pasta montada nos dois containers (comum no template) entra uma vez só.
 for C in "supabase-storage-$SERVICE_UUID" "supabase-minio-$SERVICE_UUID"; do
   docker inspect "$C" >/dev/null 2>&1 || continue
-  docker inspect -f '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}' "$C" | while read -r SRC; do
-    [ -n "$SRC" ] && [ -d "$SRC" ] || continue
-    NOME="$(echo "$C-$SRC" | tr '/' '_' )"
-    tar czf "$DEST/files-$TS-$NOME.tgz" -C "$SRC" .
-  done
+  docker inspect -f '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}' "$C"
+done | sort -u | while read -r SRC; do
+  [ -n "$SRC" ] && [ -d "$SRC" ] || continue
+  NOME="$(echo "$SRC" | tr '/' '_' )"
+  tar czf "$DEST/files-$TS-$NOME.tgz" -C "$SRC" .
 done
 
 find "$DEST" -type f -mtime +"$RETENCAO_DIAS" -delete
