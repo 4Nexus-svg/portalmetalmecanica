@@ -197,8 +197,16 @@ Teste uma restauração ao menos uma vez.
 2. No Coolify, troque o domínio do app para `https://www.portalmetalmecanica.com.br,https://portalmetalmecanica.com.br` e redeploy.
 3. Cloudflare: `@` e `www` → A `77.216.162.208` (DNS only), removendo os registros da Vercel.
 4. Aguarde o SSL do Let's Encrypt (1–2 min) e repita o checklist do passo 6 no domínio real.
-5. Reative os agendadores (cron-job.org / GitHub Actions).
-6. Webhooks: as URLs (`/api/webhooks/stripe`, `/api/webhooks/mercadopago`) não
+5. **CRON_SECRET novo** (decisão de 2026-12-25: o valor atual não pode ser
+   lido da Vercel nem do GitHub). Gere com `openssl rand -hex 32` e atualize
+   **ao mesmo tempo** os três lugares:
+   - Coolify: variável `CRON_SECRET` do `portal-app`, seguida de redeploy;
+   - GitHub Actions: `gh secret set CRON_SECRET -R 4Nexus-svg/portalmetalmecanica`;
+   - cron-job.org: troque o `?secret=` na URL de cada job.
+
+   O valor em uso na homologação é provisório (`/root/.portal-cron-secret-homolog` no VPS).
+6. Reative os agendadores (cron-job.org / GitHub Actions).
+7. Webhooks: as URLs (`/api/webhooks/stripe`, `/api/webhooks/mercadopago`) não
    mudam. Confira em Stripe e Mercado Pago se os próximos eventos chegam com 200.
 
 **Rollback:** reverta os registros DNS para a Vercel. O cloud continua intacto
