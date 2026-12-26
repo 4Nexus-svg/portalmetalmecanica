@@ -19,10 +19,9 @@ const MAX_INSERCOES = 30;
 const MAX_ERROS_CONSECUTIVOS = 10;
 
 function isAutorizado(req: NextRequest): boolean {
-  return (
-    req.headers.get('x-vercel-cron') === '1' ||
-    req.nextUrl.searchParams.get('secret') === process.env.CRON_SECRET
-  );
+  // Só o segredo vale: o header x-vercel-cron é forjável fora da Vercel (VPS).
+  const secret = process.env.CRON_SECRET;
+  return !!secret && req.nextUrl.searchParams.get('secret') === secret;
 }
 
 async function executarPipeline(modo: string, dry: boolean): Promise<ResultadoPipeline & { multiFonte?: number; dry: boolean; msg?: string; error?: string }> {

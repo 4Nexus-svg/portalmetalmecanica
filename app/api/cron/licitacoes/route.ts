@@ -36,10 +36,9 @@ interface PncpPage {
 }
 
 function isAutorizado(req: NextRequest): boolean {
-  return (
-    req.headers.get('x-vercel-cron') === '1' ||
-    req.nextUrl.searchParams.get('secret') === process.env.CRON_SECRET
-  );
+  // Só o segredo vale: o header x-vercel-cron é forjável fora da Vercel (VPS).
+  const secret = process.env.CRON_SECRET;
+  return !!secret && req.nextUrl.searchParams.get('secret') === secret;
 }
 
 function isMetalmec(objeto: string): boolean {

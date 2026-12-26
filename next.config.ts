@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Build enxuto para Docker/Coolify: gera .next/standalone só com o necessário.
+  output: "standalone",
   // sharp abre o libvips via dlopen em runtime. Sem um require estático, o
   // rastreamento de arquivos do Next não inclui o .so na função e a rota de
   // notícias quebra com ERR_DLOPEN_FAILED em qualquer build sem cache.
