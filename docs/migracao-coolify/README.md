@@ -175,6 +175,10 @@ Coolify → projeto `portal` → *+ New Resource* → *Public/Private Repository
 - Healthcheck: path `/api/health`.
 - *Auto Deploy* com push no `main` (GitHub App do Coolify). Isso substitui o
   deploy automático da Vercel.
+  O painel `painel.montanhas-es.com.br` fica atrás do Cloudflare Access, que
+  barrava os webhooks do GitHub. Desde 2026-12-26 existe uma aplicação Access
+  separada, "Coolify webhooks" (`painel.montanhas-es.com.br/webhooks`), com
+  policy **Bypass / Everyone**. O Coolify valida a assinatura de cada evento.
 - O build **precisa alcançar o Supabase**, porque o `next build` prerenderiza
   páginas consultando o banco. Por isso o passo 3 vem antes.
 
