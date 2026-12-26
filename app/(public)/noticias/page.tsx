@@ -4,10 +4,11 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Post = Database["public"]["Tables"]["posts"]["Row"];
 
-export const revalidate = 60;
+export const revalidate = 900;
 
 export const metadata = {
   title: "Notícias | Portal Metalmecânica",
@@ -28,12 +29,13 @@ const FILTROS = [
 export default async function NoticiasPage() {
   const supabase = createPublicClient();
 
-  const { data: posts } = await supabase
+  const { data: posts, error: erroPosts } = await supabase
     .from("posts")
     .select(POST_CARD_COLUNAS)
     .not("published_at", "is", null)
     .order("published_at", { ascending: false })
     .limit(48) as { data: Post[] | null; error: unknown };
+  if (erroPosts) falhaSupabase(erroPosts, "noticias/page.tsx posts");
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-10">

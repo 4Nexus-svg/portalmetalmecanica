@@ -14,6 +14,7 @@ import { absoluteUrl } from "@/lib/seo";
 import ArticleSidebar from "@/components/layout/ArticleSidebar";
 import ConteudoExclusivo from "@/components/noticias/ConteudoExclusivo";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Post = Database["public"]["Tables"]["posts"]["Row"];
 
@@ -21,7 +22,7 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 // Lista vazia = cada página é gerada na 1ª visita e fica em cache (ISR),
 // em vez de consultar o Supabase a cada acesso.
@@ -117,7 +118,9 @@ async function PostPage({ post }: { post: Awaited<ReturnType<typeof buscarPost>>
 
       {post.featured_image && (
         <div className="relative aspect-video rounded-xl overflow-hidden mb-8">
-          <Image src={post.featured_image} alt={post.title} fill className="object-cover" priority />
+          {/* unoptimized: a foto já chega em WebP comprimido pelo pipeline; passar pela
+              otimização da Vercel gastava 1 transformação por notícia (estourou a cota em 11/2026). */}
+          <Image src={post.featured_image} alt={post.title} fill className="object-cover" priority unoptimized />
         </div>
       )}
 
@@ -194,10 +197,11 @@ async function CategoriaPage({ slug, filtro }: { slug: string; filtro: typeof NO
     .order("published_at", { ascending: false })
     .limit(48);
 
-  const { data: posts } = (filtro.tipo === "region"
+  const { data: posts, error: erroPosts } = (filtro.tipo === "region"
     ? await baseQuery.eq("region", filtro.valor)
     : await baseQuery.eq("category", filtro.valor)
   ) as { data: Post[] | null; error: unknown };
+  if (erroPosts) falhaSupabase(erroPosts, "noticias/[slug]/page.tsx posts");
 
   const FILTROS = [
     { label: "Todas",           href: "/noticias" },
@@ -286,12 +290,13 @@ async function CategoriaPage({ slug, filtro }: { slug: string; filtro: typeof NO
  * assinante carrega o conteúdo pelo navegador (ConteudoExclusivo), com a sessão.
  */
 const buscarPost = cache(async (slug: string) => {
-  const { data: post } = await (await createServiceClient())
+  const { data: post, error: erroPost } = await (await createServiceClient())
     .from("posts")
     .select("*")
     .eq("slug", slug)
     .not("published_at", "is", null)
     .maybeSingle() as { data: Post | null; error: unknown };
+  if (erroPost) falhaSupabase(erroPost, "noticias/[slug]/page.tsx post");
 
   if (!post) return null;
 

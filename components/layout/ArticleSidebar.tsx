@@ -4,6 +4,7 @@ import { NOTICIAS_FILTROS } from "@/lib/noticias-filtros";
 import { createPublicClient } from "@/lib/supabase/public";
 import { POST_CARD_COLUNAS } from "@/lib/posts-colunas";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Post = Database["public"]["Tables"]["posts"]["Row"];
 
@@ -27,13 +28,14 @@ function Painel({ titulo, children }: { titulo: string; children: React.ReactNod
 export default async function ArticleSidebar({ currentSlug }: { currentSlug: string }) {
   const supabase = createPublicClient();
 
-  const { data: posts } = await supabase
+  const { data: posts, error: erroPosts } = await supabase
     .from("posts")
     .select(POST_CARD_COLUNAS)
     .not("published_at", "is", null)
     .neq("slug", currentSlug)
     .order("published_at", { ascending: false })
     .limit(6) as { data: Post[] | null; error: unknown };
+  if (erroPosts) falhaSupabase(erroPosts, "components/layout/ArticleSidebar.tsx posts");
 
   const editorias = Object.entries(NOTICIAS_FILTROS).map(([key, f]) => ({
     label: f.label,

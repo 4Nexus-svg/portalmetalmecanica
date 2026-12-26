@@ -6,7 +6,7 @@ import { createServiceClient } from '@/lib/supabase/server';
  *
  * As imagens do bucket `painel` são WebP (ver lib/noticias/image-sourcer.ts) e
  * o WhatsApp não mostra a foto no cartão do link quando o og:image é WebP.
- * Converte sob demanda; a CDN da Vercel guarda o resultado por 1 dia.
+ * Converte sob demanda; a CDN da Vercel guarda o resultado por 30 dias.
  */
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -48,7 +48,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     return new Response(new Uint8Array(jpg), {
       headers: {
         'Content-Type': 'image/jpeg',
-        'Cache-Control': 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+        // CDN guarda 30 dias: cada conversão gasta CPU (sharp) e a foto de uma notícia
+        // publicada praticamente não muda. Navegador continua com 1 dia.
+        'Cache-Control': 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800',
       },
     });
   } catch {

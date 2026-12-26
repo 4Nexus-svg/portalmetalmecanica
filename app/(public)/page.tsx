@@ -14,11 +14,12 @@ import Assinar from "@/components/home/Assinar";
 import CanaisRegionais from "@/components/home/CanaisRegionais";
 import { absoluteUrl } from "@/lib/seo";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Post = Database["public"]["Tables"]["posts"]["Row"];
 type Bloco = Database["public"]["Tables"]["home_blocks"]["Row"];
 
-export const revalidate = 300;
+export const revalidate = 900;
 
 export const metadata = {
   alternates: { canonical: absoluteUrl("/") },
@@ -41,14 +42,16 @@ const ORDEM_PADRAO: Pick<Bloco, "key" | "coluna" | "ordem" | "ativo">[] = [
 export default async function HomePage() {
   const supabase = createPublicClient();
 
-  const { data: posts } = await supabase
+  const { data: posts, error: erroPosts } = await supabase
     .from("posts").select(POST_CARD_COLUNAS).not("published_at", "is", null).neq("category", "Legislacao")
     .order("published_at", { ascending: false }).limit(20) as { data: Post[] | null; error: unknown };
+  if (erroPosts) falhaSupabase(erroPosts, "page.tsx posts");
 
-  const { data: postsSecoes } = await supabase
+  const { data: postsSecoes, error: erroPostsSecoes } = await supabase
     .from("posts").select(POST_CARD_COLUNAS).not("published_at", "is", null)
     .or("region.eq.ES,region.eq.MG,category.eq.Legislacao,category.eq.Mercado")
     .order("published_at", { ascending: false }).limit(60) as { data: Post[] | null; error: unknown };
+  if (erroPostsSecoes) falhaSupabase(erroPostsSecoes, "page.tsx postsSecoes");
 
   const todos = postsSecoes ?? [];
   const secoes = [
@@ -58,8 +61,9 @@ export default async function HomePage() {
     { titulo: "Economia",              href: "/noticias/economia",  posts: todos.filter((p) => p.category === "Mercado") },
   ];
 
-  const { data: blocosDb } = await supabase
+  const { data: blocosDb, error: erroBlocosDb } = await supabase
     .from("home_blocks").select("*").eq("ativo", true).order("ordem", { ascending: true }) as { data: Bloco[] | null; error: unknown };
+  if (erroBlocosDb) falhaSupabase(erroBlocosDb, "page.tsx blocosDb");
 
   const settings = await getSettings();
 

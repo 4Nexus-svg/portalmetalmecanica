@@ -3,20 +3,22 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Classified = Database["public"]["Tables"]["classifieds"]["Row"];
 
-export const revalidate = 60;
+export const revalidate = 900;
 
 export default async function ClassificadosPage() {
   const supabase = createPublicClient();
 
-  const { data: classificados } = await supabase
+  const { data: classificados, error: erroClassificados } = await supabase
     .from("classifieds")
     .select("*")
     .eq("status", "active")
     .order("created_at", { ascending: false })
     .limit(48) as { data: Classified[] | null; error: unknown };
+  if (erroClassificados) falhaSupabase(erroClassificados, "classificados/page.tsx classificados");
 
   const categorias = ["Todos", "Máquinas", "Equipamentos", "Peças", "Serviços", "Veículos", "Outros"];
 

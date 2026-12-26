@@ -1,12 +1,13 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import { notFound } from "next/navigation";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Vaga = Database["public"]["Tables"]["jobs"]["Row"];
 
 type Props = { params: Promise<{ id: string }> };
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 // Lista vazia = cada página é gerada na 1ª visita e fica em cache (ISR),
 // em vez de consultar o Supabase a cada acesso.
@@ -17,8 +18,9 @@ export async function generateStaticParams() {
 export default async function VagaDetalhePage({ params }: Props) {
   const { id } = await params;
   const supabase = createPublicClient();
-  const { data: vaga } = await supabase
+  const { data: vaga, error: erroVaga } = await supabase
     .from("jobs").select("*").eq("id", Number(id)).eq("ativo", true).maybeSingle() as { data: Vaga | null; error: unknown };
+  if (erroVaga) falhaSupabase(erroVaga, "vagas/[id]/page.tsx vaga");
 
   if (!vaga) notFound();
 

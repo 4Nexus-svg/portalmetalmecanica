@@ -1,18 +1,20 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import Link from "next/link";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Vaga = Database["public"]["Tables"]["jobs"]["Row"];
 
-export const revalidate = 300;
+export const revalidate = 1800;
 
 export default async function VagasPage() {
   const supabase = createPublicClient();
   const hoje = new Date().toISOString().split("T")[0];
-  const { data: vagas } = await supabase
+  const { data: vagas, error: erroVagas } = await supabase
     .from("jobs").select("*").eq("ativo", true)
     .or(`expires_at.is.null,expires_at.gte.${hoje}`)
     .order("created_at", { ascending: false }) as { data: Vaga[] | null; error: unknown };
+  if (erroVagas) falhaSupabase(erroVagas, "vagas/page.tsx vagas");
 
   return (
     <main className="max-w-4xl mx-auto px-4 py-10">

@@ -1,6 +1,7 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import Link from "next/link";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Columnist = Database["public"]["Tables"]["columnists"]["Row"];
 
@@ -14,11 +15,12 @@ export const metadata = {
 export default async function ColunistasPage() {
   const supabase = createPublicClient();
 
-  const { data: colunistas } = await supabase
+  const { data: colunistas, error: erroColunistas } = await supabase
     .from("columnists")
     .select("*")
     .eq("ativo", true)
     .order("id") as { data: Columnist[] | null; error: unknown };
+  if (erroColunistas) falhaSupabase(erroColunistas, "colunistas/page.tsx colunistas");
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-10">

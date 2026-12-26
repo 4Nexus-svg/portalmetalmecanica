@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { ArrowLeft, MapPin, Phone, MessageCircle, Tag, Calendar } from "lucide-react";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Classified = Database["public"]["Tables"]["classifieds"]["Row"];
 
@@ -12,7 +13,7 @@ interface Props {
   params: Promise<{ id: string }>;
 }
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 // Lista vazia = cada página é gerada na 1ª visita e fica em cache (ISR),
 // em vez de consultar o Supabase a cada acesso.
@@ -23,11 +24,12 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props) {
   const { id } = await params;
   const supabase = createPublicClient();
-  const { data } = await supabase
+  const { data, error: erroData } = await supabase
     .from("classifieds")
     .select("*")
     .eq("id", Number(id))
     .maybeSingle() as { data: Classified | null; error: unknown };
+  if (erroData) falhaSupabase(erroData, "classificados/[id]/page.tsx data");
   if (!data) return {};
   return {
     title: `${data.title} — Classificados | Portal Metalmecânica`,
@@ -44,11 +46,12 @@ export default async function ClassificadoPage({ params }: Props) {
   const { id } = await params;
   const supabase = createPublicClient();
 
-  const { data } = await supabase
+  const { data, error: erroData_ } = await supabase
     .from("classifieds")
     .select("*")
     .eq("id", Number(id))
     .maybeSingle() as { data: Classified | null; error: unknown };
+  if (erroData_) falhaSupabase(erroData_, "classificados/[id]/page.tsx data");
 
   if (!data || data.status !== "active") notFound();
 

@@ -1,5 +1,6 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import type { Database } from "@/types/database";
+import { falhaSupabase } from "@/lib/supabase/falha";
 
 type Destaque = Database["public"]["Tables"]["featured_companies"]["Row"];
 
@@ -7,7 +8,7 @@ export async function EmpresasDestaque({ className }: { className?: string }) {
   const supabase = createPublicClient();
   const hoje = new Date().toISOString().split("T")[0];
 
-  const { data } = await supabase
+  const { data, error: erroData } = await supabase
     .from("featured_companies")
     .select("id, name, logo_url, link, description")
     .eq("ativo", true)
@@ -15,6 +16,7 @@ export async function EmpresasDestaque({ className }: { className?: string }) {
     .or(`end_date.is.null,end_date.gte.${hoje}`)
     .order("ordem", { ascending: true })
     .limit(12) as { data: Pick<Destaque, "id" | "name" | "logo_url" | "link" | "description">[] | null; error: unknown };
+  if (erroData) falhaSupabase(erroData, "components/ui/EmpresasDestaque.tsx data");
 
   if (!data?.length) return null;
 
