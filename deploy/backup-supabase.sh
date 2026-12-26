@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Backup diário do Postgres do Supabase self-hosted + arquivos do Storage.
 # Agendar no host do VPS:  15 3 * * *  /opt/portal/backup-supabase.sh >> /var/log/portal-backup.log 2>&1
-# Depois envie /var/backups/portal para fora do VPS (rclone/S3/Backblaze): backup só no mesmo disco não é backup.
+# Depois envie /var/backups/portal para fora do VPS (rclone/S3/Backblaze), CRIPTOGRAFADO
+# (ex.: rclone crypt ou age): backup só no mesmo disco não é backup.
 set -euo pipefail
+umask 077   # dumps contêm hashes de senha e dados pessoais
 DEST="${DEST:-/var/backups/portal}"
 RETENCAO_DIAS="${RETENCAO_DIAS:-14}"
 TS="$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$DEST"
+install -d -m 700 "$DEST" && chmod 700 "$DEST"
 
 DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase-db' | head -1 || true)"
 [ -n "$DB_CONTAINER" ] || { echo "container supabase-db não encontrado"; exit 1; }

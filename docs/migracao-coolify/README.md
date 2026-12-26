@@ -33,6 +33,14 @@ Desktop não estava ativo). O primeiro build no Coolify faz essa validação.
 `@vercel/functions` (`waitUntil`) pode ficar: fora da Vercel ele não faz nada
 e a promise continua rodando, já que o processo Node é persistente.
 
+## Estado real do VPS (levantado em 2026-12-25)
+- Ubuntu 24.04, 8 vCPU, 23 GB RAM (~7 GB livres), 145 GB de disco (102 GB livres), swap de 4 GB já criado.
+- **Coolify 4.7.13 já instalado**, com painel em `https://painel.montanhas-es.com.br`. Os passos 0 e 1 abaixo já estão feitos.
+- **Servidor compartilhado:** ~22 sites WordPress, o app `gostartech` e um Supabase que é **do gostartech.com**
+  (`supabase.gostartech.com`). **Não reaproveitar:** o portal ganha um serviço Supabase próprio, num projeto `portal-metalmecanica` no Coolify.
+- GitHub App já cadastrada no Coolify: `4nexusmontanhases` (conta 4Nexus-svg).
+- Para economizar RAM no Supabase novo, pode-se parar `supabase-analytics` (Logflare, ~700 MB) e `supabase-vector`, que o portal não usa.
+
 ---
 
 ## Passo a passo
@@ -106,7 +114,7 @@ porta do container `supabase-db`, ou rode os scripts dentro do VPS com
 
 # 4.2 Dump (dados de public + usuários do Auth + dump completo de segurança)
 CLOUD_DB_URL='postgresql://postgres:SENHA@db.XXXX.supabase.co:5432/postgres' \
-  ./scripts/migrar-coolify/01-dump-cloud.sh
+  ./scripts/migrar-coolify/01-dump-cloud.sh   # grava em ~/portal-dump (chmod 700)
 
 # 4.3 Schema via migrations do repo + buckets + dados
 NEW_DB_URL='postgresql://postgres:SENHA@localhost:5432/postgres' \
@@ -131,7 +139,7 @@ vez) ou baixar os objetos via S3 do Supabase (*Storage → S3 Connection*) com
 
 Se o schema do cloud tiver sido alterado à mão, fora das migrations, o passo
 4.3 acusa erro no restore dos dados (coluna inexistente). Nesse caso, compare
-com `pg_restore --schema-only -f - dump/cloud-completo.dump` e crie a
+com `pg_restore --schema-only -f - ~/portal-dump/cloud-completo.dump` e crie a
 migration que falta.
 
 ### 5. Subir o app
@@ -187,7 +195,7 @@ sozinho para o cloud.
 
 ### 10. Desligar o que é pago (só depois de ~1 semana estável)
 - Vercel: rebaixar de Pro para Hobby ou apagar o projeto (`4nexus-projects1`).
-- Supabase: baixar o `dump/cloud-completo.dump` final, guardar fora e pausar ou excluir o projeto.
+- Supabase: baixar o `~/portal-dump/cloud-completo.dump` final, guardar fora e pausar ou excluir o projeto.
 
 ---
 

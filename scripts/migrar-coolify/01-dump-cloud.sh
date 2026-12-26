@@ -3,9 +3,11 @@
 # Uso: CLOUD_DB_URL='postgresql://postgres:SENHA@db.XXXX.supabase.co:5432/postgres' ./01-dump-cloud.sh
 # Use a conexão direta (porta 5432), não o pooler 6543 (transaction mode quebra o pg_dump).
 set -euo pipefail
+umask 077   # dumps têm hashes de senha e dados pessoais: só o dono lê
 : "${CLOUD_DB_URL:?defina CLOUD_DB_URL}"
-OUT="${OUT:-./dump}"
-mkdir -p "$OUT"
+# Fora do repositório de propósito, para nunca cair em commit nem na imagem Docker.
+OUT="${OUT:-$HOME/portal-dump}"
+install -d -m 700 "$OUT"
 
 echo "==> dados do schema public"
 pg_dump "$CLOUD_DB_URL" --data-only --no-owner --no-privileges --schema=public \

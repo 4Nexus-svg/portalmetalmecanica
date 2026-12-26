@@ -53,3 +53,8 @@ scripts/instagram-poc/batch-resultado.json
 # Cache do Python (detector de rosto das artes do Instagram)
 __pycache__/
 *.pyc
+
+# Dumps da migração (dados pessoais / hashes de senha)
+dump/
+*.dump
+portal-dump/

@@ -17,3 +17,5 @@ supabase
 Dockerfile
 !public/**
 !assets/**
+dump
+*.dump

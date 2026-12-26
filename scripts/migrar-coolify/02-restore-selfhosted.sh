@@ -4,7 +4,7 @@
 # Rode de uma máquina que alcance o Postgres (túnel SSH: ssh -L 5432:localhost:5432 root@VPS).
 set -euo pipefail
 : "${NEW_DB_URL:?defina NEW_DB_URL}"
-DUMP="${DUMP:-./dump}"
+DUMP="${DUMP:-$HOME/portal-dump}"
 MIG="$(cd "$(dirname "$0")/../../supabase/migrations" && pwd)"
 
 echo "==> migrations (ordem numérica)"
