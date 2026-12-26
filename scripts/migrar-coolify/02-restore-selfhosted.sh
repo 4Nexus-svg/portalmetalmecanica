@@ -26,6 +26,10 @@ CREATE SCHEMA public;
 ALTER SCHEMA public OWNER TO pg_database_owner;
 GRANT ALL ON SCHEMA public TO postgres;
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+-- Extensões que o cloud tem DENTRO do public (migration 001). O pg_dump --schema=public
+-- não as leva, e o DROP SCHEMA acima as apagaria.
+CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 SQL
 
 echo "==> schema de produção (como postgres)"
