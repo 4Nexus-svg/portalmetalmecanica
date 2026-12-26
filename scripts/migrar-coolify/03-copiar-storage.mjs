@@ -7,6 +7,7 @@
 // Upload é feito com https.request cru (e confere o tamanho depois) porque o
 // SDK/fetch já corrompeu imagens neste projeto (ver lib/noticias/image-sourcer.ts).
 // Idempotente: pula o que já existe no destino com o mesmo tamanho.
+import http from 'node:http';
 import https from 'node:https';
 import { createClient } from '@supabase/supabase-js';
 
@@ -36,9 +37,12 @@ const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 function upload(bucket, caminho, buffer, tipo) {
   return new Promise((resolve, reject) => {
     const u = new URL(NEW_URL);
-    const req = https.request(
+    // http:// permite falar direto com o gateway na rede interna do Docker, sem
+    // passar pela Cloudflare (que cacheia 404 de imagem e quebra a verificação).
+    const cliente = u.protocol === 'http:' ? http : https;
+    const req = cliente.request(
       {
-        hostname: u.hostname, port: u.port || 443,
+        hostname: u.hostname, port: u.port || (u.protocol === 'http:' ? 80 : 443),
         path: `/storage/v1/object/${bucket}/${enc(caminho)}`, method: 'POST',
         headers: {
           Authorization: `Bearer ${NEW_SERVICE_KEY}`, 'Content-Type': tipo,
@@ -60,25 +64,38 @@ async function tamanhoNoDestino(bucket, caminho) {
   return r.ok ? Number(r.headers.get('content-length')) : -1;
 }
 
+// Cópias em paralelo (o gargalo é a latência até o cloud, não a banda).
+const CONCORRENCIA = Number(process.env.CONCORRENCIA ?? 8);
+
+async function copiar(bucket, caminho, tipo) {
+  const res = await fetch(`${CLOUD_URL}/storage/v1/object/public/${bucket}/${enc(caminho)}`);
+  if (!res.ok) throw new Error(`download HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if ((await tamanhoNoDestino(bucket, caminho)) === buf.length) return 'pulado';
+  await upload(bucket, caminho, buf, tipo);
+  const depois = await tamanhoNoDestino(bucket, caminho);
+  if (depois !== buf.length) throw new Error(`tamanho divergente: origem ${buf.length}, destino ${depois}`);
+  return 'ok';
+}
+
 let ok = 0, pulados = 0, falhas = 0;
 for (const bucket of buckets) {
-  console.log(`== bucket ${bucket}`);
-  for await (const { caminho, tipo } of listar(bucket)) {
-    try {
-      const res = await fetch(`${CLOUD_URL}/storage/v1/object/public/${bucket}/${enc(caminho)}`);
-      if (!res.ok) throw new Error(`download HTTP ${res.status}`);
-      const buf = Buffer.from(await res.arrayBuffer());
-      if ((await tamanhoNoDestino(bucket, caminho)) === buf.length) { pulados++; continue; }
-      await upload(bucket, caminho, buf, tipo);
-      const depois = await tamanhoNoDestino(bucket, caminho);
-      if (depois !== buf.length) throw new Error(`tamanho divergente: origem ${buf.length}, destino ${depois}`);
-      ok++;
-      if (ok % 50 === 0) console.log(`   ${ok} copiados...`);
-    } catch (e) {
-      falhas++;
-      console.error(`FALHA ${bucket}/${caminho}: ${e.message}`);
+  const fila = [];
+  for await (const item of listar(bucket)) fila.push(item);
+  console.log(`== bucket ${bucket}: ${fila.length} arquivos`);
+  let i = 0;
+  await Promise.all(Array.from({ length: CONCORRENCIA }, async () => {
+    while (i < fila.length) {
+      const { caminho, tipo } = fila[i++];
+      try {
+        (await copiar(bucket, caminho, tipo)) === 'ok' ? ok++ : pulados++;
+        if ((ok + pulados) % 100 === 0) console.log(`   ${ok} copiados, ${pulados} já existiam...`);
+      } catch (e) {
+        falhas++;
+        console.error(`FALHA ${bucket}/${caminho}: ${e.message}`);
+      }
     }
-  }
+  }));
 }
 console.log(`\nconcluído: ${ok} copiados, ${pulados} já existiam, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

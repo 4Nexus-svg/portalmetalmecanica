@@ -71,11 +71,22 @@ defina um domínio para o painel (ex.: `coolify.portalmetalmecanica.com.br`)
 e feche a porta 8000 no firewall.
 
 ### 2. DNS (Cloudflare) — criar só os subdomínios novos agora
+**Neste VPS a nuvem tem que ser LARANJA (Proxied).** O firewall do servidor
+(chains `CF-ONLY` e `PAINEL-FW` do iptables, também em `DOCKER-USER`) só aceita
+conexões nas portas 80 e 443 vindas de IPs da Cloudflare (ipsets `cf4`/`cf6`).
+Com nuvem cinza, o Let's Encrypt toma "Timeout during connect" e o site não
+abre. Não mexa nesse firewall: ele protege todos os sites do servidor.
+
 | Tipo | Nome | Valor | Proxy |
 |---|---|---|---|
-| A | `supabase` | 77.216.162.208 | DNS only (cinza) |
-| A | `coolify` | 77.216.162.208 | DNS only |
-| A | `novo` (opcional, para homologar o app) | 77.216.162.208 | DNS only |
+| A | `supabase` | 77.216.162.208 | **Proxied (laranja)** |
+| A | `novo` (homologação do app) | 77.216.162.208 | **Proxied (laranja)** |
+
+- Em *SSL/TLS → Overview*, use o modo **Full (strict)**. Com "Flexible", entra em loop de redirect.
+- Se o certificado falhou antes de o DNS existir, o Traefik espera para tentar
+  de novo. Para forçar, reinicie **só** o container do serviço
+  (`docker restart supabase-envoy-<uuid>`), nunca o `coolify-proxy`, que atende todos os sites.
+- Feito em 2026-12-25: os dois registros estão laranja e os certificados foram emitidos.
 
 Não mexa em `@` e `www` ainda, que continuam na Vercel até a virada (passo 9).
 Baixe o TTL deles para 300 s já agora.
@@ -195,7 +206,7 @@ Teste uma restauração ao menos uma vez.
 ### 9. Virada (janela curta, ~15 min)
 1. Congele a escrita de novo e rode **4.2 → 4.5 outra vez** (dados frescos; o script de Storage pula o que já existe).
 2. No Coolify, troque o domínio do app para `https://www.portalmetalmecanica.com.br,https://portalmetalmecanica.com.br` e redeploy.
-3. Cloudflare: `@` e `www` → A `77.216.162.208` (DNS only), removendo os registros da Vercel.
+3. Cloudflare: `@` e `www` → A `77.216.162.208` com **nuvem laranja** (obrigatório por causa do firewall `CF-ONLY`), removendo os registros da Vercel.
 4. Aguarde o SSL do Let's Encrypt (1–2 min) e repita o checklist do passo 6 no domínio real.
 5. **CRON_SECRET novo** (decisão de 2026-12-25: o valor atual não pode ser
    lido da Vercel nem do GitHub). Gere com `openssl rand -hex 32` e atualize
@@ -222,8 +233,11 @@ sozinho para o cloud.
 ## O que muda no dia a dia
 - **Deploy:** push no `main` → Coolify builda e publica (como era na Vercel). Logs no painel do Coolify.
 - **Otimização de imagem do `next/image`:** agora roda no VPS (sharp). Sem
-  custo extra, mas usa CPU. Se o VPS sofrer, considere proxy laranja do
-  Cloudflare para cachear `/_next/image` e o Storage.
+  custo extra, mas usa CPU. A Cloudflare (laranja) já faz cache de
+  `/_next/image` e do Storage, o que alivia o VPS.
+- **Limites da Cloudflare (plano Free):** upload de até 100 MB por requisição,
+  e respostas que demoram mais de 100 s caem com 524. Os crons já respondem na
+  hora e continuam em segundo plano, então não são afetados.
 - **Você vira o responsável** por atualizações de segurança do Ubuntu
   (`unattended-upgrades`), do Coolify (botão no painel) e do Supabase (redeploy
   do serviço) e pelos backups.
