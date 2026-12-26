@@ -7,9 +7,14 @@
 set -euo pipefail
 : "${DB_CONTAINER:?defina DB_CONTAINER (ex.: supabase-db-znxodxss0cro803vaxs2q2di)}"
 DUMP="${DUMP:-$HOME/portal-dump}"
-# supabase_admin é o superusuário da imagem: precisa dele para session_replication_role
-# e para mexer em auth/storage. O usuário postgres não é superusuário no self-hosted.
+# Dois papéis, de propósito:
+# - postgres (NÃO superusuário) cria e é dono de tudo no public, igual ao cloud.
+#   Assim as funções SECURITY DEFINER (is_admin, user_role, handle_new_user...)
+#   rodam como postgres, e não como superusuário.
+# - supabase_admin (superusuário) só onde é indispensável: recriar o schema,
+#   session_replication_role na carga de dados, e objetos em auth/storage.
 PSQL=(docker exec -i "$DB_CONTAINER" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q)
+PSQL_APP=(docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 for f in public-schema.sql public-data.sql auth-data.sql extras.sql; do
   [ -s "$DUMP/$f" ] || { echo "falta $DUMP/$f (rode o 01-dump-cloud.sh)"; exit 1; }
 done
@@ -19,12 +24,15 @@ echo "==> recriando o schema public (vazio)"
 DROP SCHEMA IF EXISTS public CASCADE;
 CREATE SCHEMA public;
 ALTER SCHEMA public OWNER TO pg_database_owner;
-GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL ON SCHEMA public TO postgres;
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 SQL
 
-echo "==> schema de produção"
-# O dump já traz "CREATE SCHEMA public" em algumas versões; ignora só essa linha.
-sed -E '/^CREATE SCHEMA public;$/d' "$DUMP/public-schema.sql" | "${PSQL[@]}"
+echo "==> schema de produção (como postgres)"
+# Remove "CREATE SCHEMA public" (já recriado acima) e os ALTER DEFAULT PRIVILEGES
+# de supabase_admin, que o postgres não pode emitir e que a imagem já configura.
+sed -E -e '/^CREATE SCHEMA public;$/d' -e '/^ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin /d' \
+  "$DUMP/public-schema.sql" | "${PSQL_APP[@]}"
 
 echo "==> usuários do Auth + dados (triggers e FKs desligados na sessão)"
 docker exec "$DB_CONTAINER" psql -U supabase_admin -d postgres -q -c "TRUNCATE auth.users CASCADE;"
@@ -37,6 +45,10 @@ docker exec "$DB_CONTAINER" psql -U supabase_admin -d postgres -q -c "TRUNCATE a
 
 echo "==> trigger em auth.users, buckets e policies do Storage"
 "${PSQL[@]}" < "$DUMP/extras.sql"
+
+echo "==> conferência: nenhuma função SECURITY DEFINER do public pode pertencer a superusuário"
+RUIM="$(docker exec "$DB_CONTAINER" psql -U supabase_admin -d postgres -At -c "SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND r.rolsuper;")"
+if [ -n "$RUIM" ]; then echo "ERRO: funções SECURITY DEFINER com dono superusuário:"; echo "$RUIM"; exit 1; fi
 
 echo "==> recarregando o cache do PostgREST"
 docker exec "$DB_CONTAINER" psql -U supabase_admin -d postgres -q -c "NOTIFY pgrst, 'reload schema';"
