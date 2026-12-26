@@ -39,6 +39,13 @@ e a promise continua rodando, já que o processo Node é persistente.
 - **Servidor compartilhado:** ~22 sites WordPress, o app `gostartech` e um Supabase que é **do gostartech.com**
   (`supabase.gostartech.com`). **Não reaproveitar:** o portal ganha um serviço Supabase próprio, num projeto `portal-metalmecanica` no Coolify.
 - GitHub App já cadastrada no Coolify: `4nexusmontanhases` (conta 4Nexus-svg).
+- **Criado em 2026-12-25 (via API do Coolify):** projeto `portal-metalmecanica`
+  (`ni9xctmkoshdv1ed4ktqsmvm`) com o serviço `supabase-portal`
+  (`znxodxss0cro803vaxs2q2di`). Domínio `https://supabase.portalmetalmecanica.com.br`,
+  `GOTRUE_SITE_URL`, redirects e SMTP host já configurados. Falta a senha de app
+  do Gmail (`SMTP_USER`/`SMTP_PASS`). As chaves (anon/service) estão nas variáveis do serviço.
+- API do Coolify: o painel fica atrás do Cloudflare Access, então use a API por
+  dentro do VPS (`http://localhost:8000/api/v1`). O helper `/root/capi` lê o token de `/root/.coolify-token`.
 - Para economizar RAM no Supabase novo, pode-se parar `supabase-analytics` (Logflare, ~700 MB) e `supabase-vector`, que o portal não usa.
 
 ---
@@ -112,12 +119,14 @@ porta do container `supabase-db`, ou rode os scripts dentro do VPS com
 # 4.1 Congelar escrita no cloud: desligue os jobs do cron-job.org e do GitHub Actions
 #     e avise a equipe para não publicar no painel durante a janela.
 
-# 4.2 Dump (dados de public + usuários do Auth + dump completo de segurança)
+# 4.2 Dump: schema public EXATO de produção, dados, usuários do Auth, trigger em
+#     auth.users, buckets e policies do Storage. Grava em ~/portal-dump (chmod 700).
+#     Rode no VPS com o cliente do Postgres 17 (o cloud aceita conexões externas):
 CLOUD_DB_URL='postgresql://postgres:SENHA@db.XXXX.supabase.co:5432/postgres' \
-  ./scripts/migrar-coolify/01-dump-cloud.sh   # grava em ~/portal-dump (chmod 700)
+  ./scripts/migrar-coolify/01-dump-cloud.sh
 
-# 4.3 Schema via migrations do repo + buckets + dados
-NEW_DB_URL='postgresql://postgres:SENHA@localhost:5432/postgres' \
+# 4.3 Restore no Supabase do portal (APAGA e recria o public do destino)
+DB_CONTAINER=supabase-db-znxodxss0cro803vaxs2q2di DUMP=/root/portal-dump \
   ./scripts/migrar-coolify/02-restore-selfhosted.sh
 
 # 4.4 Arquivos do Storage (buckets painel e classifieds), com verificação de tamanho
@@ -126,8 +135,8 @@ NEW_URL=https://supabase.portalmetalmecanica.com.br NEW_SERVICE_KEY=... \
   node scripts/migrar-coolify/03-copiar-storage.mjs
 
 # 4.5 Trocar as URLs de imagem gravadas no banco (posts, banners, HTML...)
-psql "$NEW_DB_URL" -v old='XXXX.supabase.co' -v new='supabase.portalmetalmecanica.com.br' \
-  -f scripts/migrar-coolify/04-reescrever-urls.sql
+docker exec -i supabase-db-znxodxss0cro803vaxs2q2di psql -U supabase_admin -d postgres -v old='XXXX.supabase.co' -v new='supabase.portalmetalmecanica.com.br' \
+  < scripts/migrar-coolify/04-reescrever-urls.sql
 ```
 
 **Atenção (egress):** o projeto cloud já foi restringido por *Cached Egress*
@@ -137,10 +146,13 @@ der 402, há duas saídas: liberar o projeto por um ciclo (pagar o excedente uma
 vez) ou baixar os objetos via S3 do Supabase (*Storage → S3 Connection*) com
 `rclone`.
 
-Se o schema do cloud tiver sido alterado à mão, fora das migrations, o passo
-4.3 acusa erro no restore dos dados (coluna inexistente). Nesse caso, compare
-com `pg_restore --schema-only -f - ~/portal-dump/cloud-completo.dump` e crie a
-migration que falta.
+**Por que o schema vem do dump e não das migrations:** em 2026-12-25 as
+migrations do repositório falharam no banco novo. Produção tem tabelas criadas
+à mão, sem migration: `licitacoes_pncp` e `indicadores_comex`, além de
+`instagram_social_publications`, cuja migration ficou na branch do WordPress.
+Copiar o schema exato de produção garante que nada fique para trás. Se quiser
+o repositório em dia, gere migrations dessas tabelas a partir de
+`~/portal-dump/public-schema.sql`.
 
 ### 5. Subir o app
 Coolify → projeto `portal` → *+ New Resource* → *Public/Private Repository (GitHub App)*
